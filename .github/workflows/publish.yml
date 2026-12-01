@@ -1,8 +1,9 @@
 # Publish flow: consumes the artifacts produced by build-android + build-ios in
 # the same run and does all the publishing:
 #   - testflight        upload the iOS .ipa to App Store Connect (TestFlight)
-#   - github-release     publish the Android APKs to a GitHub Release
-#   - android-release    upload Android APKs to R2 and register with FlareRelease
+#   - ios-release       register the TestFlight build with FlareRelease
+#   - github-release    publish the Android APKs to a GitHub Release
+#   - android-release   upload Android APKs to R2 and register with FlareRelease
 #   - mirror-android-gitcode  optional verified GitCode copy of the same APK
 #
 # Called by release.yml only after validation, the selected builds, and tag
@@ -89,6 +90,56 @@ jobs:
       - name: Clean up API key
         if: always()
         run: rm -f ~/.appstoreconnect/private_keys/AuthKey_*.p8
+
+  # TestFlight builds remain in App Store Connect. FlareRelease owns mutable
+  # channel state; registration creates a Ready release and never promotes a
+  # channel. Running after `testflight` on Ubuntu lets failed registrations be
+  # retried without re-uploading the IPA.
+  ios-release:
+    name: Register iOS release
+    needs: testflight
+    if: ${{ inputs.platforms != 'android' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag_name }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Generate versioned changelogs
+        run: node scripts/release-notes.mjs
+
+      - name: Build FlareRelease registration
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          BUILD_NUMBER=$(node -p "String(require('./app.json').expo.ios.buildNumber)")
+          node scripts/build-flare-release-registration.mjs \
+            --product ios \
+            --version "$VERSION" \
+            --build-number "$BUILD_NUMBER" \
+            --tag "${{ inputs.tag_name }}" \
+            --prerelease "${{ contains(inputs.tag_name, '-alpha.') || contains(inputs.tag_name, '-beta') }}" \
+            --changelog-dir changelogs \
+            --source "github-actions:${{ github.repository }}:${{ github.run_id }}" \
+            --output flare-release/registration.json
+
+      - name: Register release with FlareRelease
+        env:
+          FLARE_RELEASE_ACCESS_CLIENT_ID: ${{ secrets.FLARE_RELEASE_ACCESS_CLIENT_ID }}
+          FLARE_RELEASE_ACCESS_CLIENT_SECRET: ${{ secrets.FLARE_RELEASE_ACCESS_CLIENT_SECRET }}
+        run: |
+          : "${FLARE_RELEASE_ACCESS_CLIENT_ID:?FLARE_RELEASE_ACCESS_CLIENT_ID organization secret is unavailable to this repository}"
+          : "${FLARE_RELEASE_ACCESS_CLIENT_SECRET:?FLARE_RELEASE_ACCESS_CLIENT_SECRET organization secret is unavailable to this repository}"
+          node scripts/register-flare-release.mjs \
+            --input flare-release/registration.json \
+            --url "https://release-admin.uniclipboard.app/api/releases/register" \
+            --output flare-release/response.json
 
   github-release:
     name: Publish GitHub Release

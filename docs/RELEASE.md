@@ -293,7 +293,9 @@ choose `platforms` (`both`, `android`, or `ios`). The workflow then:
    the separate PR and main-push CI workflows, not in this release workflow.
 4. Creates the derived tag only after release preparation and the selected
    builds succeed.
-5. iOS selected: uploads the same validated iOS artifact to TestFlight.
+5. iOS selected: uploads the same validated iOS artifact to TestFlight, then
+   registers a Ready `ios` release in FlareRelease (retrying while App Store
+   Connect propagates the uploaded build) without changing any channel.
 6. Publishes a GitHub Release whose body covers the selected platforms. With
    Android, it carries the `arm64-v8a` APK supported by the unified engine
    release. An iOS-only release has no APK and never becomes GitHub's
@@ -314,8 +316,10 @@ released.
 FlareRelease registration uses the `UniClipboard` organization's
 `FLARE_RELEASE_ACCESS_CLIENT_ID` and `FLARE_RELEASE_ACCESS_CLIENT_SECRET`
 GitHub Actions secrets. The organization secrets must grant this repository
-access. Registration never selects a channel; release approval and channel
-changes remain explicit operations in FlareRelease.
+access. For iOS registrations, `flare-release-admin` also requires its 4
+`ASC_API_*` secrets so it can verify the TestFlight build in App Store Connect.
+Registration never selects a channel; release approval and channel changes
+remain explicit operations in FlareRelease.
 
 Directly pushing a `v*` tag does not publish a release. If a publishing job
 fails after the tag was created, use **Re-run failed jobs** on the same Actions

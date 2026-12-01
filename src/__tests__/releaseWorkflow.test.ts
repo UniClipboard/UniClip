@@ -311,6 +311,21 @@ describe('validated release workflow', () => {
     expect(flareReleaseRegistrationScript).not.toMatch(/channel\s*:/);
   });
 
+  it('registers iOS TestFlight releases with FlareRelease after upload without changing a channel', () => {
+    const iosReleaseJob = parse(releaseWorkflow).jobs['ios-release'];
+    expect(iosReleaseJob.needs).toBe('testflight');
+    expect(iosReleaseJob.if).toBe("${{ inputs.platforms != 'android' }}");
+    expect(iosReleaseJob['runs-on']).toBe('ubuntu-latest');
+    const stepRuns = iosReleaseJob.steps.map((step: { run?: string }) => step.run ?? '').join('\n');
+    expect(stepRuns).toContain('node scripts/release-notes.mjs');
+    expect(stepRuns).toContain('node scripts/build-flare-release-registration.mjs');
+    expect(stepRuns).toContain('--product ios');
+    expect(stepRuns).toContain('node scripts/register-flare-release.mjs');
+    expect(stepRuns).toContain('https://release-admin.uniclipboard.app/api/releases/register');
+    expect(stepRuns).not.toContain('/api/channels/');
+    expect(flareReleaseRegistrationScript).toContain("product: 'ios'");
+  });
+
   it('publishes localized TestFlight notes', () => {
     expect(releaseWorkflow).toContain('release-notes-testflight.txt');
     expect(releaseWorkflow).toContain('release-notes-testflight.en.txt');

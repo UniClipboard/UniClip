@@ -86,8 +86,8 @@ via `asc_profiles.rb install`.
 4. CI validates metadata and both localized release-note sections, refuses a
    build number that a release tag or App Store Connect already has, builds
    the selected platforms, creates the tag only after those builds succeed,
-   then uploads the `.ipa` to TestFlight and/or publishes the APK to GitHub
-   and R2.
+   then uploads the `.ipa` to TestFlight, registers the iOS release with
+   FlareRelease, and/or publishes the APK to GitHub, R2, and FlareRelease.
 5. In App Store Connect → TestFlight: wait for processing, answer export
    compliance, add the build to a testing group.
 
